@@ -1,0 +1,25 @@
+{
+  "name": "online-quiz-application-system",
+  "version": "1.0.0",
+  "description": "QuizFlow - Full-stack Online Quiz Application with AI quiz generation",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "client": "npm --prefix client start",
+    "build": "npm --prefix client run build",
+    "install:all": "npm install && npm --prefix client install",
+    "deploy:build": "npm install && npm --prefix client install && npm --prefix client run build",
+    "test": "npm --prefix client test -- --watchAll=false"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.9.5"
+  }
+}

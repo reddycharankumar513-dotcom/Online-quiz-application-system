@@ -1,41 +1,43 @@
 import { useEffect, useState } from "react";
-
-import '../style.css';
+import "../styles/style.css";
 import axios from "axios";
+
+const BASE_URL = process.env.REACT_APP_API_URL || "";
 
 function Quiz() {
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
   const [score, setScore] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  // Load quiz
   useEffect(() => {
     async function fetchQuiz() {
       try {
-        const res = await axios.get("http://localhost:3000/api/questions");
+        const res = await axios.get(`${BASE_URL}/api/questions`);
         setQuestions(res.data);
       } catch (err) {
         console.error(err);
-        alert("Error loading quiz");
+        setError("Error loading quiz questions.");
+      } finally {
+        setLoading(false);
       }
     }
     fetchQuiz();
   }, []);
 
-  // Handle answer select
   const handleSelect = (qIndex, optionIndex) => {
-    setAnswers({
-      ...answers,
+    setAnswers((prev) => ({
+      ...prev,
       [qIndex]: optionIndex + 1,
-    });
+    }));
   };
 
-  // Submit quiz
   const submitQuiz = async () => {
     let scoreCount = 0;
 
     questions.forEach((q, i) => {
-      if (answers[i] == q.answer) {
+      if (String(answers[i]) === String(q.answer)) {
         scoreCount++;
       }
     });
@@ -43,47 +45,45 @@ function Quiz() {
     setScore(scoreCount);
 
     try {
-      await axios.post("http://localhost:3000/api/scores", {
+      await axios.post(`${BASE_URL}/api/scores`, {
         score: scoreCount,
         total: questions.length,
       });
     } catch (err) {
-      console.error("Error saving score");
+      console.error("Error saving score", err);
     }
   };
 
   return (
     <div className="stage quiz-stage">
       <div className="card">
-
-        {/* HEADER */}
         <div className="card-header">
           <div className="header-title">Quiz</div>
         </div>
 
-        {/* BODY */}
         <div className="card-body">
-
-          {questions.length === 0 ? (
+          {loading ? (
             <p>Loading questions...</p>
+          ) : error ? (
+            <p>{error}</p>
+          ) : questions.length === 0 ? (
+            <p>No questions available yet.</p>
           ) : (
             <>
               <div className="quiz-scroll">
                 {questions.map((q, i) => (
-                  <div key={i} className="question-card">
-
-                    {/* Question */}
+                  <div key={q.id || i} className="question-card">
                     <div className="question-text">
                       {i + 1}. {q.question}
                     </div>
 
-                    {/* Options */}
                     {q.options.map((opt, idx) => (
                       <label key={idx} className="option-label">
                         <input
                           type="radio"
                           name={`q${i}`}
                           value={idx + 1}
+                          checked={answers[i] === idx + 1}
                           onChange={() => handleSelect(i, idx)}
                         />
                         {opt}
@@ -93,23 +93,21 @@ function Quiz() {
                 ))}
               </div>
 
-              {/* Submit Button */}
               <button className="btn btn-primary" onClick={submitQuiz}>
                 Submit Quiz
               </button>
             </>
           )}
 
-          {/* Score Display */}
           {score !== null && (
             <div className="score-display">
               <div className="score-big">
-                {score}<span>/{questions.length}</span>
+                {score}
+                <span>/{questions.length}</span>
               </div>
               <div className="score-label">Final Score</div>
             </div>
           )}
-
         </div>
       </div>
     </div>

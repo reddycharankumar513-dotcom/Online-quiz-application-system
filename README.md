@@ -1,70 +1,97 @@
-# Getting Started with Create React App
+# QuizFlow — Online Quiz Application System
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A full-stack online quiz application built with **React**, **Node.js / Express**, and **MongoDB**, featuring an Admin Panel (manual question management + AI quiz generation) and a Student Quiz interface with score tracking.
 
-## Available Scripts
+## Project Structure
 
-In the project directory, you can run:
+```text
+.
+├── server.js          # Express API server & production static frontend host
+├── package.json       # Root backend dependencies and build/start scripts
+├── client/            # React frontend (Create React App + React Router)
+│   ├── public/
+│   └── src/
+│       ├── pages/     # Login, Admin, Quiz views
+│       └── styles/    # Application stylesheets
+├── legacy/            # Original static HTML/JS prototypes
+├── .env.example       # Environment variable template
+├── Dockerfile         # Containerized production build
+├── Procfile           # Heroku / PaaS process entry
+└── render.yaml        # Render.com Blueprint configuration
+```
 
-### `npm start`
+## Prerequisites
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+- **Node.js** >= 18
+- **MongoDB** (local instance or MongoDB Atlas connection string)
+- Optional: **Groq API Key** (`GROQ_API_KEY`) for AI quiz generation, or **Gemini API Key** (`GEMINI_API_KEY`) for practice question generation
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Local Setup & Running
 
-### `npm test`
+1. **Configure environment variables:**
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+   ```bash
+   cp .env.example .env
+   ```
 
-### `npm run build`
+   Update `.env` with your `MONGODB_URI` and `GROQ_API_KEY` (if using AI generation).
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+2. **Install all dependencies (backend + React client):**
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+   ```bash
+   npm run install:all
+   ```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+3. **Run in development mode:**
 
-### `npm run eject`
+   Start the Express API server (port `3000`):
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+   ```bash
+   npm run dev
+   ```
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+   In a second terminal, start the React development server (proxied to `http://localhost:3000`):
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+   ```bash
+   npm run client
+   ```
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+4. **Run in production mode (single server):**
 
-## Learn More
+   ```bash
+   npm run build
+   npm start
+   ```
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+   Open `http://localhost:3000`.
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+### Default Demo Credentials
 
-### Code Splitting
+- **Admin:** `admin` / `admin123`
+- **User:** `user` / `user123`
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+## API Endpoints
 
-### Analyzing the Bundle Size
+- `GET /api/health` — Server and MongoDB connection status
+- `GET /api/questions` — Fetch all quiz questions
+- `POST /api/questions` — Add a new quiz question
+- `DELETE /api/questions/:id` — Delete a question by ID
+- `POST /api/ai/generate-quiz` — Generate quiz questions using Groq AI (`GROQ_API_KEY`)
+- `POST /api/ai/practice-questions` — Generate self-practice questions using Gemini AI (`GEMINI_API_KEY`)
+- `GET /api/scores` — Fetch submitted quiz scores
+- `POST /api/scores` — Save a quiz score
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+## Deployment
 
-### Making a Progressive Web App
+### Render (Blueprint)
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+1. Push this repository to GitHub.
+2. Create a new Blueprint / Web Service on Render using `render.yaml` (build command: `npm run deploy:build`, start command: `npm start`).
+3. Set `MONGODB_URI` (e.g., MongoDB Atlas) and `GROQ_API_KEY` in the Render environment variables.
 
-### Advanced Configuration
+### Docker
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+```bash
+docker build -t quizflow .
+docker run -p 3000:3000 -e MONGODB_URI="your_mongodb_uri" -e GROQ_API_KEY="your_groq_key" quizflow
+```

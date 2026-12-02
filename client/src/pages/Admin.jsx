@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import '../styles/style.css';
 import '../styles/quiz.css';
 
-const BASE_URL = "http://localhost:3000";
+const BASE_URL = process.env.REACT_APP_API_URL || "";
 
 export default function AdminPanel() {
   const [tab, setTab] = useState("questions");

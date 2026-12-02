@@ -3,22 +3,29 @@ const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const path = require('path');
+const fs = require('fs');
 const axios = require('axios');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
-
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/quizapp';
 
 // Middleware
-app.use(cors());
+const corsOptions = process.env.CORS_ORIGIN
+  ? { origin: process.env.CORS_ORIGIN.split(',').map((o) => o.trim()) }
+  : {};
+app.use(cors(corsOptions));
 app.use(express.json());
-app.use(express.static(path.join(__dirname, '..', 'frontend'))); // Serve frontend files
 
 // MongoDB Connection
-mongoose.connect('mongodb://localhost:27017/quizApp').then(() => {
-  console.log('Connected to MongoDB database.');
-}).catch((err) => {
-  console.error('Error connecting to MongoDB', err);
-});
+mongoose
+  .connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
+  .then(() => {
+    console.log('Connected to MongoDB database.');
+  })
+  .catch((err) => {
+    console.error('Error connecting to MongoDB:', err.message);
+  });
 
 // Mongoose Schemas & Models
 const questionSchema = new mongoose.Schema({
@@ -38,13 +45,43 @@ const scoreSchema = new mongoose.Schema({
 const Question = mongoose.model('Question', questionSchema);
 const Score = mongoose.model('Score', scoreSchema);
 
-// API Routes
+/**
+ * Extract and parse a JSON array from an LLM text response.
+ */
+function parseAIQuestionArray(text) {
+  let jsonStr = text;
+  const match = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (match) {
+    jsonStr = match[1].trim();
+  } else {
+    const start = text.indexOf('[');
+    const end = text.lastIndexOf(']');
+    if (start !== -1 && end !== -1) {
+      jsonStr = text.slice(start, end + 1);
+    }
+  }
+
+  const parsed = JSON.parse(jsonStr);
+  if (!Array.isArray(parsed)) {
+    throw new Error('AI response is not a JSON array.');
+  }
+  return parsed;
+}
+
+// Health check endpoint for deployment platforms
+app.get('/api/health', (req, res) => {
+  const dbStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  res.json({
+    status: 'ok',
+    database: dbStates[mongoose.connection.readyState] || 'unknown'
+  });
+});
 
 // GET all questions
 app.get('/api/questions', async (req, res) => {
   try {
     const questions = await Question.find();
-    const formattedQuestions = questions.map(q => ({
+    const formattedQuestions = questions.map((q) => ({
       id: q._id,
       question: q.question,
       options: q.options,
@@ -62,7 +99,7 @@ app.get('/api/questions', async (req, res) => {
 app.post('/api/questions', async (req, res) => {
   const { question, options, answer, timeLimit, justification } = req.body;
 
-  if (!question || !options || options.length !== 4 || !answer) {
+  if (!question || !Array.isArray(options) || options.length !== 4 || !answer) {
     return res.status(400).json({ error: 'Invalid question format.' });
   }
 
@@ -70,7 +107,7 @@ app.post('/api/questions', async (req, res) => {
     const newQuestion = new Question({
       question,
       options,
-      answer,
+      answer: String(answer),
       timeLimit: timeLimit || null,
       justification: justification || ''
     });
@@ -101,7 +138,6 @@ app.delete('/api/questions/:id', async (req, res) => {
   }
 });
 
-//post generate using the grog
 // POST generate quiz via Groq AI
 app.post('/api/ai/generate-quiz', async (req, res) => {
   const { topic, count, difficulty } = req.body;
@@ -110,9 +146,10 @@ app.post('/api/ai/generate-quiz', async (req, res) => {
     return res.status(400).json({ error: 'Topic and count are required.' });
   }
   if (!process.env.GROQ_API_KEY) {
-  return res.status(500).json({ error: 'Groq API key not configured.' });
-}
-const prompt = `Generate exactly ${count} multiple choice questions about "${topic}" at ${difficulty || 'medium'} difficulty.
+    return res.status(500).json({ error: 'Groq API key not configured.' });
+  }
+
+  const prompt = `Generate exactly ${count} multiple choice questions about "${topic}" at ${difficulty || 'medium'} difficulty.
 
 STRICT RULES:
 - Return ONLY a valid JSON array
@@ -140,46 +177,74 @@ Example:
         }
       }
     );
-const text = response?.data?.choices?.[0]?.message?.content;
 
-if (!text) {
-  console.error("❌ Invalid AI response:", response.data);
-  return res.status(500).json({ error: 'No valid response from AI.' });
-}
-
-    let jsonStr = text;
-    const match = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (match) {
-      jsonStr = match[1].trim();
-    } else {
-      const start = text.indexOf('[');
-      const end = text.lastIndexOf(']');
-      if (start !== -1 && end !== -1) {
-        jsonStr = text.slice(start, end + 1);
-      }
+    const text = response?.data?.choices?.[0]?.message?.content;
+    if (!text) {
+      console.error('Invalid AI response:', response.data);
+      return res.status(500).json({ error: 'No valid response from AI.' });
     }
 
-   let questions;
-
-try {
-  questions = JSON.parse(jsonStr);
-  if (!Array.isArray(questions)) {
-  return res.status(500).json({ error: 'AI returned invalid format.' });
-}
-} catch (e) {
-  console.error("❌ JSON Parse Error:", jsonStr);
-  return res.status(500).json({ error: 'Invalid AI response format.' });
-}
-
-res.json({ questions });
-
+    const questions = parseAIQuestionArray(text);
+    res.json({ questions });
   } catch (err) {
     console.error(err.response?.data || err.message);
     res.status(500).json({ error: 'AI generation failed.' });
   }
 });
-// POST generate a self-practice question via Gemini AI
 
+// POST generate self-practice questions via Gemini AI
+app.post('/api/ai/practice-questions', async (req, res) => {
+  const { subject, difficulty, count } = req.body;
+
+  if (!subject) {
+    return res.status(400).json({ error: 'Subject is required.' });
+  }
+  if (!process.env.GEMINI_API_KEY) {
+    return res.status(500).json({
+      error: 'Gemini API key not configured. Set the GEMINI_API_KEY environment variable.'
+    });
+  }
+
+  const diff = difficulty || 'easy';
+  const numQuestions = count || 1;
+  const difficultyGuide = {
+    easy: 'basic recall and fundamental concepts. Questions should be straightforward with clear answers.',
+    medium: 'application and understanding. Questions should require some reasoning or connecting concepts.',
+    hard: 'analysis, evaluation, and complex problem-solving. Questions should be challenging and require deep understanding.'
+  };
+
+  const prompt = `Generate exactly ${numQuestions} multiple choice self-practice question(s) about "${subject}" at ${diff} difficulty level.
+
+Difficulty guide: ${difficultyGuide[diff] || difficultyGuide.easy}
+
+Return ONLY a valid JSON array with no extra text. Each object must have:
+- "question": the question text
+- "options": array of exactly 4 option strings
+- "answer": the 1-based index of the correct option as a string ("1", "2", "3", or "4")
+- "justification": a clear explanation of why the answer is correct (2-3 sentences)`;
+
+  try {
+    const response = await axios.post(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
+      {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.8, maxOutputTokens: 2048 }
+      },
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+
+    const textContent = response?.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!textContent) {
+      return res.status(500).json({ error: 'No content returned from AI.' });
+    }
+
+    const questions = parseAIQuestionArray(textContent);
+    res.json({ questions });
+  } catch (err) {
+    console.error('Practice question generation error:', err.response?.data || err.message);
+    res.status(500).json({ error: 'Failed to generate practice question.' });
+  }
+});
 
 // POST a score
 app.post('/api/scores', async (req, res) => {
@@ -191,7 +256,11 @@ app.post('/api/scores', async (req, res) => {
   try {
     const newScore = new Score({ score, total });
     const savedScore = await newScore.save();
-    res.status(201).json({ id: savedScore._id, score: savedScore.score, total: savedScore.total });
+    res.status(201).json({
+      id: savedScore._id,
+      score: savedScore.score,
+      total: savedScore.total
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -207,7 +276,30 @@ app.get('/api/scores', async (req, res) => {
   }
 });
 
-// Start the server
-app.listen(PORT, () => {
-  console.log(`Server is running on http://localhost:${PORT}`);
+// Serve React production build
+const clientBuildPath = path.join(__dirname, 'client', 'build');
+if (fs.existsSync(clientBuildPath)) {
+  app.use(express.static(clientBuildPath));
+}
+
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    return next();
+  }
+  const indexPath = path.join(clientBuildPath, 'index.html');
+  if (fs.existsSync(indexPath)) {
+    return res.sendFile(indexPath);
+  }
+  return res.status(200).json({
+    status: 'ok',
+    message: 'QuizFlow API is running. Run "npm run build" to serve the React frontend.'
+  });
 });
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server is running on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

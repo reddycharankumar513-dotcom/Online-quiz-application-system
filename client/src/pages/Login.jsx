@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import "../style.css"; // use your same CSS
+import "../styles/style.css";
 
 function Login() {
   const [username, setUsername] = useState("");
@@ -9,14 +9,13 @@ function Login() {
 
   const navigate = useNavigate();
 
-  // Toast function
   const toast = (msg) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(""), 3000);
   };
 
-  // Login logic
-  const handleLogin = () => {
+  const handleLogin = (e) => {
+    if (e) e.preventDefault();
     const u = username.trim();
     const p = password.trim();
 
@@ -28,15 +27,6 @@ function Login() {
       toast("Invalid credentials. Try again.");
     }
   };
-
-  // Enter key support
-  useEffect(() => {
-    const handleKey = (e) => {
-      if (e.key === "Enter") handleLogin();
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  });
 
   return (
     <div>
@@ -53,28 +43,32 @@ function Login() {
             <div className="header-deco">Q</div>
           </div>
 
-          <div className="card-body">
+          <form className="card-body" onSubmit={handleLogin}>
             <div className="input-group">
-              <label>Username</label>
+              <label htmlFor="login-username">Username</label>
               <input
+                id="login-username"
                 type="text"
                 placeholder="Enter username"
+                value={username}
                 onChange={(e) => setUsername(e.target.value)}
               />
             </div>
 
             <div className="input-group">
-              <label>Password</label>
+              <label htmlFor="login-password">Password</label>
               <input
+                id="login-password"
                 type="password"
                 placeholder="Enter password"
+                value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
 
             <button
+              type="submit"
               className="btn btn-primary"
-              onClick={handleLogin}
               style={{ marginTop: "8px" }}
             >
               ↳ Sign In
@@ -86,11 +80,10 @@ function Login() {
                 <strong>User</strong> → user / user123
               </p>
             </div>
-          </div>
+          </form>
         </div>
       </div>
 
-      {/* Toast */}
       {toastMsg && <div className="toast">✕ {toastMsg}</div>}
     </div>
   );
